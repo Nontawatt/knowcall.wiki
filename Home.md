@@ -1,41 +1,439 @@
 # ภาพรวมระบบ KnowCall
 
-KnowCall คือโครงการที่พัฒนาแอปมือถือและระบบหลังบ้อกเบอร์สแปมและการโทรหลอกลวง โดยใช้ฐานอ้างฯยาละฟังชันการตรวจสอบหมายเลขโทรศัพท์ที่รองรับรูปแบบของประเทศไทยและสากล ทั้งระบบมีส่วนประกอบหลักหลักดังนี้:
+# KnowCall Architecture
 
-## โครงสร้างระบบ
+## ภาพรวม (Overview)
 
-ระบบแบ่งเป็นสามส่วนหลัก: **Backend**, **Mobile App**, และ **Shared Library**.
+KnowCall เป็นแอปพลิเคชันแบบ client-server ที่ประกอบด้วย:
+- **Mobile App** (React Native) - Frontend สำหรับผู้ใช้
+- **Backend API** (Node.js + Express) - RESTful API server
+- **Database** (PostgreSQL) - เก็บข้อมูลถาวร
+- **Cache** (Redis) - Cache layer สำหรับประสิทธิภาพ
 
-### Backend (Node.js + TypeScript + Express)
-- ให้บริการ REST API สำหรับตรวจสอบหมายเลขโทรศัพท์ บล็อกหมายเลข และจัดการรายงาน
-- ใช้ PostgreSQL เป็นภื้นอยู่ข้อมูลสาง หมายตาราง `users`, `user_settings`, `blocked_numbers`, `user_reports`, `call_logs`, `whitelist`, `blacklist` พร้อมคีย์ต่างๆ【497422293830324†L3-L37】.
-- ฟังชันใน `phoneController` ตรวจสอบความเสี่ยงของเบอร์โทรและคืนระดับความเสี่ยง (LOW, MEDIUM, HIGH, CRITICAL) และบอกว่ามีลักษณะ spam/fraud รึบไม่【886096886131693†L8-L33】.
-- ฟังชันใน `userController` จัดการกำหนดการตั้งค่าของผู้ใช้ (บล็อกเบอร์ซ่อน, บล็อกเบอร์ต่างประเทศ, บล็อกเบอร์ไม่รู้จัก, โหดเสียง spam, เปิดแจ้งเตือน) และจัดการ whitelist/blacklist【702149582399317†L8-L88】.
-- ฟังชัน `reportController` ให้ผู้ใช้รายงเบอร์ต้องสงัสและเรียกดูรายงเดิม【163438045800703†L3-L25】.
-- ใช้ Redis cache เพื่อลดจำนวนคั้งตรวจสอบกับ external API และกำหนดคะแนนความเสี่ยง โดยอาศัยข้อมูลจาก UnknownPhone, Tellows, TrueCaller และรายงชุมชน【259288259502072†L23-L77】.
+## โครงสร้างโปรเจค (Project Structure)
 
-### Mobile App (React Native)
-- มีหน้าหลักสำหรับตรวจเบอร์โทร โดยกรอกหมายเลขและส่งไปยังระดับความเสี่ยง, จำนวนรายง, และสัญญาณเตือน (spam, fraud)【830139117479777†L65-L144】.
-- หน้าประวัติการโทร (Call Logs) แสดสายเข้า–ออก พร้อมระดับความเสี่ยงและสัญญาณการบล็อกอัตโนมัติ【199354012859823†L64-L129】.
-- หน้ารายการบล็อก (Block List) สำหรับจัดการ whitelist และ blacklist เพิ่มเพิ่มรหรือถี่ต้องการเพิ่มหรือสามารถ【309007830399878†L42-L100】.
-- หน้าสารการตั้งค่า (Settings) สำหรับเปิด/ปิดการบล็อกเบอร์ซ่อน, บล็อกเบอร์ต่างประเทศ, บล็อกเบอรไม่รู้จัก, โหดเสียง spam, และเปิดแจ้งเตือน【373966641112448†L21-L74】.
+```
+knowcall/
+├── mobile/                 # React Native mobile app
+│   ├── src/
+│   │   ├── components/    # Reusable UI components
+│   │   ├── screens/       # Screen components
+│   │   ├── navigation/    # Navigation configuration
+│   │   ├── services/      # API services
+│   │   ├── store/         # Redux store and slices
+│   │   ├── types/         # TypeScript types
+│   │   └── utils/         # Utility functions
+│   ├── assets/            # Images, fonts, etc.
+│   ├── App.tsx           # Root component
+│   └── package.json
+│
+├── backend/               # Node.js backend API
+│   ├── src/
+│   │   ├── controllers/  # Request handlers
+│   │   ├── models/       # Data models
+│   │   ├── routes/       # API routes
+│   │   ├── services/     # Business logic
+│   │   ├── middlewares/  # Express middlewares
+│   │   ├── config/       # Configuration files
+│   │   └── utils/        # Utility functions
+│   ├── tests/            # Test files
+│   └── package.json
+│
+├── shared/               # Shared code between mobile and backend
+│   ├── types/           # Shared TypeScript types
+│   ├── utils/           # Shared utility functions
+│   └── constants/       # Shared constants
+│
+├── docs/                # Documentation
+│   ├── API.md          # API documentation
+│   ├── SETUP.md        # Setup guide
+│   └── ARCHITECTURE.md # This file
+│
+└── README.md           # Project overview
+```
 
-### Shared Library
-- กำหนด constant และ type ที่ใช้ร่วมกันทั้ง backend และ mobile app: regex สำหรับหมายเลขโทรศัพท์ไทยและสากล, ระดับความเสี่ยง (LOW, MEDIUM, HIGH, CRITICAL)【500802464752668†L33-L38】, URL ของ external API, ระยะเวลาค่า cache, อัตราการส่งคำของ request, และข้อความผิดพลาดทั้งไทยและอังกฤษเตอร์【440536696920519†L8-L57】.
+## Architecture Diagram
 
-## ขั้นตอนการทำงาน
-1. ผู้ใช้กรอกหมายเลขโทรศัพท์ในแอป → ข้อมูลถูกส่งไปยัง API ที่ backend
-2. backend ตรวจเบอรในภื้นอยู่และใช้ `numberVerificationService` คำนวนความเสี่ยงจากรายงเดิมและข้อมูลภายนอกไป【259288259502072†L23-L77】.
-3. ผลลับส่งคืนกลับมายังแอปพร้อมระดับความเสี่ยง, จำนวนรายง, และรายการแหล่งข้อมูล (UnknownPhone, Tellows, ชุมชน)
-4. แอปแสดงผลลับด้วยสีและสัญญาณให้ผู้ใช้เข้าใจง่าย; ภู้ใช้สามารถเบอรทู้ได้, เพิ่มหรือหรอนสมารถ, หรือปลับการตั้งค่าได้.
+```
+┌─────────────────────────────────────────────────────────────┐
+│                        Mobile App                            │
+│                    (React Native)                            │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐   │
+│  │  Home    │  │  Call    │  │  Block   │  │ Settings │   │
+│  │  Screen  │  │  Logs    │  │  List    │  │  Screen  │   │
+│  └────┬─────┘  └────┬─────┘  └────┬─────┘  └────┬─────┘   │
+│       │             │              │             │          │
+│       └─────────────┴──────────────┴─────────────┘          │
+│                     │                                        │
+│            ┌────────▼────────┐                              │
+│            │   Redux Store   │                              │
+│            └────────┬────────┘                              │
+│                     │                                        │
+│            ┌────────▼────────┐                              │
+│            │   API Service   │                              │
+│            └────────┬────────┘                              │
+└─────────────────────┼─────────────────────────────────────┘
+                      │
+                      │ HTTPS/REST
+                      │
+┌─────────────────────▼─────────────────────────────────────┐
+│                   Backend API                              │
+│                (Node.js + Express)                         │
+│  ┌──────────────────────────────────────────────────────┐ │
+│  │              API Routes                               │ │
+│  │  /phones  /users  /reports  /settings                │ │
+│  └────┬─────────┬─────────┬──────────┬──────────────────┘ │
+│       │         │         │          │                     │
+│  ┌────▼─────────▼─────────▼──────────▼──────────────────┐ │
+│  │              Controllers                              │ │
+│  └────┬─────────┬─────────┬──────────┬──────────────────┘ │
+│       │         │         │          │                     │
+│  ┌────▼─────────▼─────────▼──────────▼──────────────────┐ │
+│  │              Services                                 │ │
+│  │  - Number Verification                                │ │
+│  │  - Block Management                                   │ │
+│  │  - Report Processing                                  │ │
+│  └────┬─────────┬─────────┬──────────┬──────────────────┘ │
+│       │         │         │          │                     │
+│  ┌────▼─────────▼─────────▼──────────▼──────────────────┐ │
+│  │              Data Layer                               │ │
+│  └────┬──────────────────────────────┬──────────────────┘ │
+└───────┼──────────────────────────────┼────────────────────┘
+        │                              │
+   ┌────▼────┐                    ┌────▼────┐
+   │  Redis  │                    │   PostgreSQL  │
+   │  Cache  │                    │   Database    │
+   └─────────┘                    └───────────┘
+```
 
-## จุดเด่น
-- รองรับหมายเลขโทรศัพท์ไทย (09… และ +66) รวมถั้งหมายเลขต่างประเทศด้วย regex เฉพาะ【440536696920519†L8-L18】.
-- มีตารางภื้นอยูที่ออกแบบไว้สำหรับเก็บข้อมูลผู้ใช้, การตั้งค่า, เบอรที่ถูกบล็อก, รายงการโทรช ประวัติการ การรายง และ whitelist/blacklist【497422293830324†L3-L79】.
-- จัดระดับความเสี่ยงของเบอรโทรความระหัน (low กลาง สูง สูงสุง สูงสุงสุงสุง) และแจ้งผลด้วยภาษาไทย.
-- ใช้ Redis เพื่อ cache ผลการตรวจและปรับประสิทธิภาพในการตอบกลับ.
-- สร้าง UI ด้วย React Native และ react-native-paper ที่เป็นมิตรสับสำหรับสะดวักที่เหมาะต่อคนไทย.
+## Data Flow
 
----
+### 1. Phone Number Verification Flow
 
-นี่คือบทสรุปของโครงสร้างและการทำงานของระบบ KnowCall ที่ใช้เป็นจุดเริ่มต้นสำหรับการพัฒนาและขยายต่อในอนาคตที่ไทยจะได้มีประสิทธิภาพและผันกงบ่องค้นในอนาคตของฝู้ใช้.
+```
+User Input → Mobile App → API Service → Backend API
+                                           ↓
+                                     Check Cache
+                                           ↓
+                                   Cache Hit? ─Yes→ Return Result
+                                           ↓
+                                          No
+                                           ↓
+                              ┌────────────┴────────────┐
+                              │                         │
+                     External APIs              Community DB
+                     (UnknownPhone,              (PostgreSQL)
+                      Tellows)                         │
+                              │                         │
+                              └────────────┬────────────┘
+                                           ↓
+                                    Aggregate Results
+                                           ↓
+                                      Cache Result
+                                           ↓
+                                    Return to Mobile
+```
+
+### 2. Call Blocking Flow
+
+```
+Incoming Call → System Detection → Mobile App
+                                      ↓
+                              Verify Number (API)
+                                      ↓
+                           ┌──────────┴──────────┐
+                           │                     │
+                    Check Blacklist      Check Risk Level
+                           │                     │
+                           └──────────┬──────────┘
+                                      ↓
+                              Block Decision?
+                                   ↓     ↓
+                                 Yes    No
+                                   ↓     ↓
+                             Block Call  Allow Call
+                                   ↓     ↓
+                             Log Event   Log Event
+```
+
+### 3. Report Submission Flow
+
+```
+User Report → Mobile App → API Service → Backend API
+                                            ↓
+                                   Validate Input
+                                            ↓
+                                   Rate Limit Check
+                                            ↓
+                                   Save to Database
+                                            ↓
+                              Update Number Statistics
+                                            ↓
+                              Invalidate Cache
+                                            ↓
+                              Return Success
+```
+
+## Technology Stack
+
+### Mobile App
+
+- **Framework**: React Native 0.73
+- **Language**: TypeScript
+- **State Management**: Redux Toolkit
+- **Navigation**: React Navigation
+- **UI Library**: React Native Paper
+- **HTTP Client**: Axios
+- **Icons**: React Native Vector Icons
+
+### Backend
+
+- **Runtime**: Node.js 18+
+- **Framework**: Express.js
+- **Language**: TypeScript
+- **Database**: PostgreSQL 14+
+- **Cache**: Redis 6+
+- **ORM**: Native pg driver (no ORM for now)
+- **Validation**: Joi
+- **Logging**: Winston
+- **Security**: Helmet, CORS
+
+### Infrastructure
+
+- **Development**: Docker Compose (future)
+- **Production**: TBD
+- **CI/CD**: GitHub Actions (future)
+
+## Database Schema
+
+### Users Table
+
+```sql
+CREATE TABLE users (
+    id UUID PRIMARY KEY,
+    phone_number VARCHAR(20) UNIQUE NOT NULL,
+    email VARCHAR(255),
+    name VARCHAR(255),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+### Blocked Numbers Table
+
+```sql
+CREATE TABLE blocked_numbers (
+    id UUID PRIMARY KEY,
+    phone_number VARCHAR(20) UNIQUE NOT NULL,
+    country_code VARCHAR(2),
+    is_international BOOLEAN DEFAULT false,
+    reason VARCHAR(50),
+    source VARCHAR(50),
+    report_count INTEGER DEFAULT 0,
+    risk_level VARCHAR(20),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+### User Reports Table
+
+```sql
+CREATE TABLE user_reports (
+    id UUID PRIMARY KEY,
+    user_id UUID REFERENCES users(id),
+    phone_number VARCHAR(20) NOT NULL,
+    reason VARCHAR(50) NOT NULL,
+    description TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+### Call Logs Table
+
+```sql
+CREATE TABLE call_logs (
+    id UUID PRIMARY KEY,
+    user_id UUID REFERENCES users(id),
+    phone_number VARCHAR(20) NOT NULL,
+    call_type VARCHAR(20) NOT NULL,
+    duration INTEGER DEFAULT 0,
+    was_blocked BOOLEAN DEFAULT false,
+    risk_level VARCHAR(20),
+    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+## API Design
+
+### RESTful Principles
+
+- Use HTTP methods correctly (GET, POST, PUT, DELETE)
+- Resource-based URLs
+- Stateless authentication (JWT tokens - future)
+- Proper HTTP status codes
+- JSON request/response format
+
+### Error Handling
+
+```typescript
+{
+  "success": false,
+  "error": "Error message",
+  "code": "ERROR_CODE"
+}
+```
+
+### Success Response
+
+```typescript
+{
+  "success": true,
+  "data": { /* response data */ },
+  "message": "Success message"
+}
+```
+
+## Security Considerations
+
+### Current Implementation
+
+- Helmet for security headers
+- CORS configuration
+- Rate limiting on sensitive endpoints
+- Input validation with Joi
+- SQL injection prevention (parameterized queries)
+
+### Future Enhancements
+
+- JWT authentication
+- API key for external services
+- HTTPS only in production
+- Request signing
+- Encryption at rest
+- Regular security audits
+
+## Performance Optimization
+
+### Caching Strategy
+
+- Redis for frequently accessed data
+- TTL-based cache invalidation
+- Cache warming for popular numbers
+
+### Database Optimization
+
+- Indexes on frequently queried columns
+- Connection pooling
+- Query optimization
+
+### Mobile App Optimization
+
+- Lazy loading
+- Image optimization
+- Code splitting
+- Minimal re-renders with Redux
+
+## Scalability Considerations
+
+### Horizontal Scaling
+
+- Stateless API design
+- Load balancing ready
+- Database replication support
+
+### Vertical Scaling
+
+- Connection pool configuration
+- Redis memory optimization
+- Efficient database queries
+
+## Testing Strategy
+
+### Unit Tests
+
+- Service layer logic
+- Utility functions
+- Redux reducers/actions
+
+### Integration Tests
+
+- API endpoints
+- Database operations
+- External API mocking
+
+### E2E Tests
+
+- Critical user flows
+- Mobile app screens
+- API integration
+
+## Monitoring and Logging
+
+### Logging
+
+- Winston for structured logging
+- Different log levels (error, warn, info, debug)
+- Log rotation and retention
+
+### Monitoring (Future)
+
+- Application metrics
+- Error tracking
+- Performance monitoring
+- User analytics
+
+## Deployment Architecture (Future)
+
+```
+┌─────────────────────────────────────────────────────────┐
+│                    Load Balancer                         │
+└────────────────────┬────────────────────────────────────┘
+                     │
+        ┌────────────┼────────────┐
+        │            │            │
+   ┌────▼────┐  ┌───▼─────┐  ┌──▼──────┐
+   │ API     │  │ API     │  │ API     │
+   │ Server 1│  │ Server 2│  │ Server 3│
+   └────┬────┘  └────┬────┘  └────┬────┘
+        │            │            │
+        └────────────┼────────────┘
+                     │
+        ┌────────────┼────────────┐
+        │            │            │
+   ┌────▼────┐  ┌───▼─────┐  ┌──▼──────┐
+   │ Redis   │  │PostgreSQL│  │ External│
+   │ Cluster │  │ Primary  │  │ APIs    │
+   └─────────┘  └────┬─────┘  └─────────┘
+                     │
+                ┌────▼─────┐
+                │PostgreSQL│
+                │ Replica  │
+                └──────────┘
+```
+
+## Future Enhancements
+
+1. **Machine Learning**
+   - Spam detection model
+   - Pattern recognition
+   - Automatic classification
+
+2. **Real-time Features**
+   - WebSocket for live updates
+   - Push notifications
+   - Real-time statistics
+
+3. **Advanced Features**
+   - Call recording analysis
+   - Voice recognition
+   - Multi-language support
+
+4. **Integration**
+   - Social media integration
+   - Banking APIs for verification
+   - Government databases
+
+## Contributing
+
+ดู [CONTRIBUTING.md](../CONTRIBUTING.md) สำหรับคำแนะนำในการพัฒนา
